@@ -6,7 +6,7 @@
 > @prc/firebase@1.5.0 build:module
 > wp-scripts build --config webpack.config.js
 
-Browserslist: browsers data (caniuse-lite) is 7 months old. Please run:
+Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
   npx update-browserslist-db@latest
   Why you should do it regularly: https://github.com/browserslist/update-db#readme
 module:
@@ -33,7 +33,7 @@ module:
   You can limit the size of your bundles by using import() or require.ensure to lazy load some parts of your application.
   For more info visit https://webpack.js.org/guides/code-splitting/[39m[22m
 
-  [1mmodule[39m[22m (webpack 5.106.2) compiled with [1m[33m3 warnings[39m[22m in 11458 ms
+  [1mmodule[39m[22m (webpack 5.106.2) compiled with [1m[33m3 warnings[39m[22m in 16783 ms
 
 browser-messaging:
   asset [1m[32m./browser-messaging.min.js[39m[22m 3.73 KiB [1m[32m[emitted][39m[22m [javascript module] [1m[32m[minimized][39m[22m (name: browser-messaging) 1 related asset
@@ -42,19 +42,19 @@ browser-messaging:
   runtime modules 396 bytes 2 modules
   orphan modules 42 bytes [1m[33m[orphan][39m[22m 1 module
   [1m./src/browser-messaging/index.js + 1 modules[39m[22m 8.46 KiB [1m[31m[not cacheable][39m[22m [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
-  [1mbrowser-messaging[39m[22m (webpack 5.106.2) compiled [1m[32msuccessfully[39m[22m in 1889 ms
+  [1mbrowser-messaging[39m[22m (webpack 5.106.2) compiled [1m[32msuccessfully[39m[22m in 3580 ms
 
 firebase-messaging-sw:
   asset [1m[32mfirebase-messaging-sw.js[39m[22m 1.01 KiB [1m[32m[emitted][39m[22m [1m[32m[minimized][39m[22m (name: firebase-messaging-sw) 1 related asset
   asset [1m[32mfirebase-messaging-sw.asset.php[39m[22m 84 bytes [1m[32m[emitted][39m[22m (name: firebase-messaging-sw)
   Entrypoint [1mfirebase-messaging-sw[39m[22m 1.09 KiB (4.27 KiB) = [1m[32mfirebase-messaging-sw.js[39m[22m 1.01 KiB [1m[32mfirebase-messaging-sw.asset.php[39m[22m 84 bytes 1 auxiliary asset
   [1m./src/browser-messaging/firebase-messaging-sw.js[39m[22m 2.6 KiB [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
-  [1mfirebase-messaging-sw[39m[22m (webpack 5.106.2) compiled [1m[32msuccessfully[39m[22m in 1856 ms
+  [1mfirebase-messaging-sw[39m[22m (webpack 5.106.2) compiled [1m[32msuccessfully[39m[22m in 3563 ms
 
 > @prc/firebase@1.5.0 build:compat
 > wp-scripts build --config webpack.compat.config.js
 
-Browserslist: browsers data (caniuse-lite) is 7 months old. Please run:
+Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
   npx update-browserslist-db@latest
   Why you should do it regularly: https://github.com/browserslist/update-db#readme
 asset [1m[33mindex.js[39m[22m [1m[33m345 KiB[39m[22m [1m[32m[emitted][39m[22m [1m[32m[minimized][39m[22m [1m[33m[big][39m[22m (name: index)
@@ -80,4 +80,4 @@ Entrypoints:
 You can limit the size of your bundles by using import() or require.ensure to lazy load some parts of your application.
 For more info visit https://webpack.js.org/guides/code-splitting/[39m[22m
 
-webpack 5.106.2 compiled with [1m[33m3 warnings[39m[22m in 13236 ms
+webpack 5.106.2 compiled with [1m[33m3 warnings[39m[22m in 17739 ms
