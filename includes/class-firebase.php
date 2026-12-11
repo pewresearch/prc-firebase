@@ -23,6 +23,9 @@ use Google\Auth\Credentials\ServiceAccountCredentials;
 use Kreait\Firebase\Factory;
 use Kreait\Firebase\Http\HttpClientOptions;
 use PRC\Platform\Firebase\Database_Registry;
+use PRC\Platform\Firebase\Database_Target;
+use PRC\Platform\Firebase\Emulator;
+use PRC\Platform\Firebase\Firestore_Registry;
 use WP_Error;
 
 /**
@@ -84,6 +87,13 @@ class Firebase {
 	private $databases = array();
 
 	/**
+	 * Cached Firestore clients keyed by database ID and HTTP options.
+	 *
+	 * @var array<string, Firestore_Client>
+	 */
+	private $firestores = array();
+
+	/**
 	 * Memoized service account project id.
 	 *
 	 * @var string|null
@@ -104,6 +114,13 @@ class Firebase {
 	 */
 	public function __construct( $loader = null ) {
 		unset( $loader );
+
+		$this->instance = Emulator::create_factory();
+		if ( null !== $this->instance ) {
+			$this->db   = $this->instance->createDatabase();
+			$this->auth = $this->instance->createAuth();
+			return;
+		}
 
 		if ( ! defined( 'PRC_PLATFORM_FIREBASE_KEY' ) ) {
 			do_action( 'qm/critical', 'PRC_PLATFORM_FIREBASE_KEY is not defined. Firebase functionality will be disabled.' );
@@ -169,6 +186,54 @@ class Firebase {
 	}
 
 	/**
+	 * Return the database and path prefix for a logical name.
+	 *
+	 * With the name's URL constant set, the target is that database (with the
+	 * {@see get_database()} default timeouts) and site-scoped names get a
+	 * `{blogId}/` prefix. While the constant is unset, the target is the
+	 * name's legacy source from {@see Database_Registry} with no prefix, so
+	 * callers keep the old database and paths until the cutover. The scope
+	 * differs between the two, so cached values do not survive the switch.
+	 *
+	 * @since 1.4.0
+	 * @param string $name    Logical name (`quiz-builder`, `user-accounts`, …).
+	 * @param array  $options Optional HTTP timeouts in seconds: `timeout`, `connect_timeout`.
+	 * @return Database_Target|WP_Error|null Target, WP_Error when unknown or unconfigured, or null when the SDK did not init.
+	 */
+	public function get_database_target( string $name, array $options = array() ) {
+		if ( null === $this->instance ) {
+			return null;
+		}
+
+		$registry = Database_Registry::from_wordpress();
+		$url      = $registry->get_url( $name );
+
+		if ( ! is_wp_error( $url ) ) {
+			$db     = $this->get_database( $name, $options );
+			$prefix = $registry->get_path_prefix( $name );
+			$scope  = $this->get_database_scope( $name );
+		} elseif ( 'firebase_database_unconfigured' === $url->get_error_code() ) {
+			$legacy_url = $registry->get_legacy_url( $name );
+			if ( is_wp_error( $legacy_url ) ) {
+				return $legacy_url;
+			}
+			$db     = null === $legacy_url
+				? $this->get_database( null, $options )
+				: $this->get_database_for_uri( $legacy_url, $options );
+			$prefix = '';
+			$scope  = $this->get_database_scope( $name ) . ':legacy:' . ( null === $legacy_url ? '' : (string) wp_parse_url( $legacy_url, PHP_URL_HOST ) );
+		} else {
+			return $url;
+		}
+
+		if ( null === $db || is_wp_error( $db ) ) {
+			return $db;
+		}
+
+		return new Database_Target( $db, $prefix, $scope, is_wp_error( $url ) );
+	}
+
+	/**
 	 * Return a Realtime Database handle for an explicit URL.
 	 *
 	 * Escape hatch for transitional cutovers when a caller already has a URL.
@@ -186,6 +251,57 @@ class Firebase {
 		}
 
 		return $this->create_database( $uri, self::normalize_http_options( $options ) );
+	}
+
+	/**
+	 * Return a Firestore REST client by logical database name.
+	 *
+	 * The database ID comes from {@see Firestore_Registry} (for `profiles`,
+	 * `PRC_PLATFORM_FIREBASE_PROFILES_DB`, or its `__DEV` variant outside
+	 * production). The project is the service account's project. Timeouts
+	 * default to {@see Database_Registry::DEFAULT_HTTP_OPTIONS} and cover the
+	 * token fetch too; pass `0` to remove one. Clients are cached per database
+	 * and options.
+	 *
+	 * Outside production, a `FIRESTORE_EMULATOR_HOST` environment variable
+	 * (`host:port`) sends every request to that emulator and mints no token.
+	 *
+	 * @since 1.4.0
+	 * @param string $name    Logical Firestore name (`profiles`).
+	 * @param array  $options Optional HTTP timeouts in seconds: `timeout`, `connect_timeout`.
+	 * @return Firestore_Client|WP_Error Client, or WP_Error when the name is unknown or unconfigured, or the service account is unreadable.
+	 */
+	public function get_firestore( string $name, array $options = array() ) {
+		$database_id = Firestore_Registry::from_wordpress()->get_database_id( $name );
+		if ( is_wp_error( $database_id ) ) {
+			return $database_id;
+		}
+
+		$options   = self::normalize_http_options( array_merge( Database_Registry::DEFAULT_HTTP_OPTIONS, $options ) );
+		$cache_key = $database_id . '|' . wp_json_encode( $options );
+		if ( isset( $this->firestores[ $cache_key ] ) ) {
+			return $this->firestores[ $cache_key ];
+		}
+
+		$credentials = $this->localize_server_side_credentials();
+		if ( is_wp_error( $credentials ) ) {
+			return $credentials;
+		}
+		$service_account = json_decode( $credentials, true );
+		if ( ! is_array( $service_account ) || ! is_string( $service_account['project_id'] ?? null ) || '' === $service_account['project_id'] ) {
+			return new WP_Error( 'firebase_service_account', 'Service account file has no project_id.' );
+		}
+
+		if ( 'production' !== wp_get_environment_type() ) {
+			$emulator_host = getenv( 'FIRESTORE_EMULATOR_HOST' );
+			if ( is_string( $emulator_host ) && '' !== $emulator_host ) {
+				$options['emulator_host'] = $emulator_host;
+			}
+		}
+
+		$this->firestores[ $cache_key ] = new Firestore_Client( $service_account, $database_id, $options );
+
+		return $this->firestores[ $cache_key ];
 	}
 
 	/**

@@ -11,7 +11,7 @@
  * Plugin Name:       PRC Firebase
  * Plugin URI:        https://github.com/pewresearch/prc-platform
  * Description:       Google Firebase integration for the PRC Platform. Initializes the Kreait PHP SDK on the server, registers the @prc/firebase JavaScript script module, and provides the legacy `firebase` script handle (compat API) for older interactives.
- * Version:           1.0.0
+ * Version:           2.0.0
  * Requires at least: 6.8
  * Requires PHP:      8.2
  * Author:            Pew Research Center
@@ -43,7 +43,7 @@ if ( ! defined( 'PRC_PLATFORM' ) ) {
 
 define( 'PRC_FIREBASE_FILE', __FILE__ );
 define( 'PRC_FIREBASE_DIR', __DIR__ );
-define( 'PRC_FIREBASE_VERSION', '1.0.0' );
+define( 'PRC_FIREBASE_VERSION', '2.0.0' );
 
 /**
  * Helper utilities.

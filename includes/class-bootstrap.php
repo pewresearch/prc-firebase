@@ -67,8 +67,14 @@ class Bootstrap {
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-loader.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/trait-cli-audience-verification.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-database-registry.php';
+		require_once plugin_dir_path( __DIR__ ) . '/includes/class-database-target.php';
+		require_once plugin_dir_path( __DIR__ ) . '/includes/class-emulator.php';
+		require_once plugin_dir_path( __DIR__ ) . '/includes/class-firestore-registry.php';
+		require_once plugin_dir_path( __DIR__ ) . '/includes/class-firestore-codec.php';
+		require_once plugin_dir_path( __DIR__ ) . '/includes/class-firestore-client.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-firebase.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-assets.php';
+		require_once plugin_dir_path( __DIR__ ) . '/includes/class-write-freeze.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-fcm-device-registration.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-fcm-messaging.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-rest-api.php';
@@ -91,6 +97,7 @@ class Bootstrap {
 	private function init_dependencies() {
 		new \PRC\Platform\Firebase( $this->get_loader() );
 		new Assets( $this->get_loader() );
+		new Write_Freeze( $this->get_loader() );
 		new Rest_API( $this->get_loader() );
 		new User_Profile( $this->get_loader() );
 	}

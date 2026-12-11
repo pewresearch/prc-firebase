@@ -1,10 +1,11 @@
 <?php
 /**
- * Named Realtime Database URL registry for PRC Firebase.
+ * Named Realtime Database registry for PRC Firebase.
  *
- * Maps logical database names (quiz-builder, user-accounts, …) to the
- * environment-specific VIP URL constants. Callers ask by name; prod vs
- * `__DEV` resolution stays at this boundary.
+ * One table describes each logical database (quiz-builder, user-accounts, …):
+ * its URL constant, whether its data sits under a `{blogId}/` prefix, and the
+ * legacy source callers use until that constant is set. Prod vs `__DEV`
+ * resolution stays at this boundary.
  *
  * @package PRC\Platform\Firebase
  */
@@ -14,7 +15,7 @@ namespace PRC\Platform\Firebase;
 use WP_Error;
 
 /**
- * Resolves logical RTDB names to URLs for the current WordPress environment.
+ * Resolves logical RTDB names for the current WordPress environment.
  */
 final class Database_Registry {
 	public const INTERACTIVE_FEATURES = 'interactive-features';
@@ -38,6 +39,59 @@ final class Database_Registry {
 	);
 
 	/**
+	 * `legacy` value for names whose old data is in the service account
+	 * project's default database (`$firebase->db`).
+	 */
+	private const DEFAULT_DATABASE = 'default';
+
+	/**
+	 * Logical name => primary constant, site scoping, and legacy source.
+	 *
+	 * `constant` is the production constant name; `__DEV` is appended outside
+	 * production. `legacy` applies only while `constant` is unset: a constant
+	 * name, {@see DEFAULT_DATABASE}, or null when the name has no legacy
+	 * source. The PRC-138 cutover sets every primary URL; then the `legacy`
+	 * column is deleted.
+	 */
+	private const DATABASES = array(
+		self::INTERACTIVE_FEATURES => array(
+			'constant'    => 'PRC_PLATFORM_FIREBASE_INTERACTIVE_FEATURES_DB',
+			'site_scoped' => true,
+			'legacy'      => 'PRC_PLATFORM_FIREBASE_INTERACTIVES_DB',
+		),
+		self::QUIZ_BUILDER         => array(
+			'constant'    => 'PRC_PLATFORM_FIREBASE_QUIZ_BUILDER_DB',
+			'site_scoped' => true,
+			'legacy'      => self::DEFAULT_DATABASE,
+		),
+		self::USER_SURVEYS         => array(
+			'constant'    => 'PRC_PLATFORM_FIREBASE_USER_SURVEYS_DB',
+			'site_scoped' => true,
+			'legacy'      => self::DEFAULT_DATABASE,
+		),
+		self::USER_ACCOUNTS        => array(
+			'constant'    => 'PRC_PLATFORM_FIREBASE_USER_ACCOUNTS_DB',
+			'site_scoped' => false,
+			'legacy'      => self::DEFAULT_DATABASE,
+		),
+		self::EMAIL_BUILDER        => array(
+			'constant'    => 'PRC_PLATFORM_FIREBASE_EMAIL_BUILDER_DB',
+			'site_scoped' => false,
+			'legacy'      => self::DEFAULT_DATABASE,
+		),
+		self::DATA_TABLE_BUILDER   => array(
+			'constant'    => 'PRC_PLATFORM_FIREBASE_DATA_TABLE_BUILDER_DB',
+			'site_scoped' => false,
+			'legacy'      => null,
+		),
+		self::DATASETS             => array(
+			'constant'    => 'PRC_PLATFORM_FIREBASE_DATASETS_DB',
+			'site_scoped' => false,
+			'legacy'      => null,
+		),
+	);
+
+	/**
 	 * Process-wide cache keyed by environment type.
 	 *
 	 * @var array<string, self>
@@ -45,19 +99,19 @@ final class Database_Registry {
 	private static $instances = array();
 
 	/**
-	 * Resolved name => URL map for this environment.
+	 * Suffix appended to every constant name: `''` in production, `__DEV` elsewhere.
 	 *
-	 * @var array<string, string>
+	 * @var string
 	 */
-	private $urls;
+	private $suffix;
 
 	/**
 	 * Constructor.
 	 *
-	 * @param array<string, string> $urls Resolved name => URL map.
+	 * @param string $suffix Constant name suffix for this environment.
 	 */
-	private function __construct( array $urls ) {
-		$this->urls = $urls;
+	private function __construct( string $suffix ) {
+		$this->suffix = $suffix;
 	}
 
 	/**
@@ -80,21 +134,9 @@ final class Database_Registry {
 	 * @return self
 	 */
 	public static function for_environment( string $environment ): self {
-		if ( isset( self::$instances[ $environment ] ) ) {
-			return self::$instances[ $environment ];
+		if ( ! isset( self::$instances[ $environment ] ) ) {
+			self::$instances[ $environment ] = new self( 'production' === $environment ? '' : '__DEV' );
 		}
-
-		$is_production = 'production' === $environment;
-		$urls          = array();
-
-		foreach ( self::constant_map() as $name => $bases ) {
-			$url = self::resolve_url( $bases, $is_production );
-			if ( null !== $url ) {
-				$urls[ $name ] = $url;
-			}
-		}
-
-		self::$instances[ $environment ] = new self( $urls );
 
 		return self::$instances[ $environment ];
 	}
@@ -109,94 +151,109 @@ final class Database_Registry {
 	}
 
 	/**
-	 * Resolve a logical database name to its URL.
+	 * Resolve a logical database name to its primary URL.
 	 *
 	 * @param string $name Logical database name.
 	 * @return string|WP_Error URL, or WP_Error when unknown / unconfigured.
 	 */
 	public function get_url( string $name ) {
-		if ( ! isset( self::constant_map()[ $name ] ) ) {
-			return new WP_Error(
-				'firebase_unknown_database',
-				sprintf( 'Unknown Firebase database name: %s', $name )
-			);
+		if ( ! isset( self::DATABASES[ $name ] ) ) {
+			return self::unknown_database( $name );
 		}
 
-		if ( ! isset( $this->urls[ $name ] ) || '' === $this->urls[ $name ] ) {
+		$url = $this->resolve_constant( self::DATABASES[ $name ]['constant'] );
+		if ( null === $url ) {
 			return new WP_Error(
 				'firebase_database_unconfigured',
 				sprintf( 'Firebase database "%s" URL is not configured.', $name )
 			);
 		}
 
-		return $this->urls[ $name ];
+		return $url;
 	}
 
 	/**
-	 * All successfully resolved name => URL pairs.
+	 * All configured name => primary URL pairs.
 	 *
 	 * @return array<string, string>
 	 */
 	public function get_urls(): array {
-		return $this->urls;
-	}
-
-	/**
-	 * Logical name => ordered constant bases (primary, then fallbacks).
-	 *
-	 * Each base is the production constant name; `__DEV` is appended for
-	 * non-production. Fallbacks keep rollout working before new secrets exist
-	 * (`user-accounts` → AUTH_DB, `interactive-features` → INTERACTIVES_DB).
-	 *
-	 * @return array<string, list<string>>
-	 */
-	private static function constant_map(): array {
-		return array(
-			self::INTERACTIVE_FEATURES => array(
-				'PRC_PLATFORM_FIREBASE_INTERACTIVE_FEATURES_DB',
-				'PRC_PLATFORM_FIREBASE_INTERACTIVES_DB',
-			),
-			self::QUIZ_BUILDER         => array(
-				'PRC_PLATFORM_FIREBASE_QUIZ_BUILDER_DB',
-			),
-			self::DATASETS             => array(
-				'PRC_PLATFORM_FIREBASE_DATASETS_DB',
-			),
-			self::USER_ACCOUNTS        => array(
-				'PRC_PLATFORM_FIREBASE_USER_ACCOUNTS_DB',
-				'PRC_PLATFORM_FIREBASE_AUTH_DB',
-			),
-			self::USER_SURVEYS         => array(
-				'PRC_PLATFORM_FIREBASE_USER_SURVEYS_DB',
-			),
-			self::DATA_TABLE_BUILDER   => array(
-				'PRC_PLATFORM_FIREBASE_DATA_TABLE_BUILDER_DB',
-			),
-			self::EMAIL_BUILDER        => array(
-				'PRC_PLATFORM_FIREBASE_EMAIL_BUILDER_DB',
-			),
-		);
-	}
-
-	/**
-	 * Resolve the first defined non-empty constant among $bases for the env.
-	 *
-	 * @param array $bases         Production constant names.
-	 * @param bool  $is_production Whether to use production constants.
-	 * @return string|null URL or null when none are defined.
-	 */
-	private static function resolve_url( array $bases, bool $is_production ): ?string {
-		foreach ( $bases as $base ) {
-			$constant = $is_production ? $base : $base . '__DEV';
-			if ( ! defined( $constant ) ) {
-				continue;
-			}
-			$value = constant( $constant );
-			if ( is_string( $value ) && '' !== $value ) {
-				return $value;
+		$urls = array();
+		foreach ( self::DATABASES as $name => $database ) {
+			$url = $this->resolve_constant( $database['constant'] );
+			if ( null !== $url ) {
+				$urls[ $name ] = $url;
 			}
 		}
+		return $urls;
+	}
 
-		return null;
+	/**
+	 * Path prefix for a name's data in its primary database.
+	 *
+	 * @param string $name Logical database name.
+	 * @return string `{blogId}/` for site-scoped names, `''` otherwise.
+	 */
+	public function get_path_prefix( string $name ): string {
+		if ( empty( self::DATABASES[ $name ]['site_scoped'] ) ) {
+			return '';
+		}
+		return get_current_blog_id() . '/';
+	}
+
+	/**
+	 * Resolve the legacy source a name uses while its primary URL is unset.
+	 *
+	 * @param string $name Logical database name.
+	 * @return string|WP_Error|null Legacy URL, null for the default database,
+	 *                              or WP_Error when unknown or without a legacy source.
+	 */
+	public function get_legacy_url( string $name ) {
+		if ( ! isset( self::DATABASES[ $name ] ) ) {
+			return self::unknown_database( $name );
+		}
+
+		$legacy = self::DATABASES[ $name ]['legacy'];
+		if ( self::DEFAULT_DATABASE === $legacy ) {
+			return null;
+		}
+
+		$url = null === $legacy ? null : $this->resolve_constant( $legacy );
+		if ( null === $url ) {
+			return new WP_Error(
+				'firebase_database_unconfigured',
+				sprintf( 'Firebase database "%s" has no configured URL or legacy source.', $name )
+			);
+		}
+
+		return $url;
+	}
+
+	/**
+	 * Read a URL constant for this environment.
+	 *
+	 * @param string $base Production constant name.
+	 * @return string|null URL, or null when the constant is undefined or empty.
+	 */
+	private function resolve_constant( string $base ): ?string {
+		$constant = $base . $this->suffix;
+		if ( ! defined( $constant ) ) {
+			return null;
+		}
+		$value = constant( $constant );
+		return is_string( $value ) && '' !== $value ? $value : null;
+	}
+
+	/**
+	 * Error for a name that is not in the registry.
+	 *
+	 * @param string $name Logical database name.
+	 * @return WP_Error
+	 */
+	private static function unknown_database( string $name ): WP_Error {
+		return new WP_Error(
+			'firebase_unknown_database',
+			sprintf( 'Unknown Firebase database name: %s', $name )
+		);
 	}
 }

@@ -51,7 +51,7 @@ These are defined in `vip-config/` and managed as VIP environment variables.
 
 ### Data-table-builder RTDB
 
-Data-table blocks (`prc-block-tables`) read Firebase only on the server via `PRC_PLATFORM_FIREBASE_DATA_TABLE_BUILDER_DB` / `__DEV`. They do not use the client `@prc/firebase` module or `INTERACTIVES_DB`.
+Data-table blocks (`prc-block-tables`) read Firebase only on the server, through `$firebase->get_database( 'data-table-builder' )`, which resolves `PRC_PLATFORM_FIREBASE_DATA_TABLE_BUILDER_DB` / `__DEV`. They do not use the client `@prc/firebase` module or `INTERACTIVES_DB`.
 
 | Environment                      | RTDB URL (Platform Secrets value)                                                                                                                      |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -82,17 +82,19 @@ Do not commit this file. See `docs/dependency-auth.md`.
 
 ## Key files
 
-| File                           | Purpose                                                                      |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| `prc-firebase.php`             | Plugin entry; defines constants, loads Jetpack Autoloader, runs `Bootstrap`. |
-| `includes/class-bootstrap.php` | Loads dependencies, instantiates SDK + Assets.                               |
-| `includes/class-loader.php`    | Hook collector.                                                              |
-| `includes/class-firebase.php`  | The `\PRC\Platform\Firebase` SDK class. Server-side only.                    |
-| `includes/class-assets.php`    | Registers script module + legacy script and their localization.              |
-| `src/index.js`                 | Source for the `@prc/firebase` script module.                                |
-| `src/compat/index.js`          | Source for the legacy `firebase` script handle.                              |
-| `build/module.min.js`          | Compiled script module output.                                               |
-| `build/compat/index.js`        | Compiled legacy script output.                                               |
+| File                                   | Purpose                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| `prc-firebase.php`                     | Plugin entry; defines constants, loads Jetpack Autoloader, runs `Bootstrap`. |
+| `includes/class-bootstrap.php`         | Loads dependencies, instantiates SDK + Assets.                               |
+| `includes/class-loader.php`            | Hook collector.                                                              |
+| `includes/class-firebase.php`          | The `\PRC\Platform\Firebase` SDK class. Server-side only.                    |
+| `includes/class-database-registry.php` | Named database table: URL constant, site scoping, legacy source.             |
+| `includes/class-database-target.php`   | Readonly database handle plus path prefix from `get_database_target()`.      |
+| `includes/class-assets.php`            | Registers script module + legacy script and their localization.              |
+| `src/index.js`                         | Source for the `@prc/firebase` script module.                                |
+| `src/compat/index.js`                  | Source for the legacy `firebase` script handle.                              |
+| `build/module.min.js`                  | Compiled script module output.                                               |
+| `build/compat/index.js`                | Compiled legacy script output.                                               |
 
 ## Hooks
 
@@ -119,6 +121,7 @@ This runs both:
 ## Gotchas
 
 - **Client init is optional** — Blocks that import `@prc/firebase` must tolerate `auth` being uninitialized when Firebase constants are undefined. Gate UI on a successful sign-in flow or server-provided feature flags; do not assume `getAuth()` ran on every page.
+- **Named databases** — For plugin data, use `$firebase->get_database_target( $name )` in PHP and `getDatabaseTarget( DATABASES.<NAME> )` in JS. Both return the database and a path prefix. Build every path with `path( $relative )`. Until the name's URL constant is set, the target is the old database with prefix `''`. After that, site-scoped names get `{blogId}/`. See [database targets](../../docs/plugins/prc-firebase/architecture.md#database-targets).
 - **Legacy vs modern** — Prefer the `@prc/firebase` script module for new blocks. The compat `firebase` handle remains for older interactives that expect `window.firebase` globals.
 
 ## Debugging production data locally

@@ -8,6 +8,89 @@ import 'firebase/compat/auth';
 import { getMessaging, register, onRegistered } from 'firebase/messaging';
 import { getApp } from 'firebase/app';
 
+/**
+ * Path a rooted ref should read.
+ *
+ * An empty prefix leaves the path unchanged. A site prefix makes `ref(slug)`
+ * read `{blogId}/slug`, and `ref()` read the site root. An absolute URL is
+ * left alone so a caller that already named a database is not rewritten.
+ *
+ * @param {string}           prefix `{blogId}/` or `''`.
+ * @param {string|undefined} path   Path passed to `database().ref()`.
+ * @return {string|undefined} Path to give the Realtime Database SDK.
+ */
+export function rootedRefPath(prefix, path) {
+	const root = String(prefix || '').replace(/\/$/, '');
+	if (!root) {
+		return path;
+	}
+	if (path === undefined || path === null || path === '') {
+		return root;
+	}
+	if (typeof path === 'string' && /^https?:\/\//i.test(path)) {
+		return path;
+	}
+	const relative = String(path).replace(/^\/+/, '');
+	return relative ? `${root}/${relative}` : root;
+}
+
+/**
+ * Database whose `ref()` calls are rooted at `prefix`.
+ *
+ * Other database methods pass through. Callers use `database().ref(slug)`.
+ *
+ * @param {import('firebase/compat/database').Database} database Realtime Database from the compat SDK.
+ * @param {string}                                      prefix   `{blogId}/` or `''`.
+ * @return {import('firebase/compat/database').Database} Database whose `ref()` calls include `prefix`.
+ */
+function rootedDatabase(database, prefix) {
+	return new Proxy(database, {
+		get(target, prop) {
+			if (prop === 'ref') {
+				return (path) => target.ref(rootedRefPath(prefix, path));
+			}
+			const value = Reflect.get(target, prop, target);
+			return typeof value === 'function' ? value.bind(target) : value;
+		},
+	});
+}
+
+/**
+ * App exposed as `window.interactivesDb`.
+ *
+ * With no `pathPrefix`, this is the Firebase app itself. With a prefix,
+ * `app.database().ref(slug)` reads under that prefix. `database(url)` with
+ * an explicit URL is not rooted.
+ *
+ * @param {import('firebase/compat/app').FirebaseApp} app    Interactives Firebase app.
+ * @param {{pathPrefix?: string}|undefined}           config Localized interactives config.
+ * @return {import('firebase/compat/app').FirebaseApp} The same app, or a rooted stand-in when `pathPrefix` is set.
+ */
+export function rootInteractivesApp(app, config) {
+	const prefix =
+		typeof config?.pathPrefix === 'string' ? config.pathPrefix : '';
+	if (!prefix) {
+		return app;
+	}
+	return new Proxy(app, {
+		get(target, prop) {
+			if (prop === 'database') {
+				return (url) => {
+					const database =
+						url === undefined
+							? target.database()
+							: target.database(url);
+					return url === undefined
+						? rootedDatabase(database, prefix)
+						: database;
+				};
+			}
+			const value = Reflect.get(target, prop, target);
+			return typeof value === 'function' ? value.bind(target) : value;
+		},
+	});
+}
+
 function loadScript(slug, script) {
 	if (!window[slug]) {
 		window[slug] = script;
@@ -20,22 +103,28 @@ function isUsableFirebaseConfig(config) {
 	);
 }
 
-const { prcFirebaseConfig, prcFirebaseInteractivesConfig } = window;
+if (typeof window !== 'undefined') {
+	const { prcFirebaseConfig, prcFirebaseInteractivesConfig } = window;
 
-if (isUsableFirebaseConfig(prcFirebaseConfig)) {
-	loadScript('firebase', firebase.initializeApp(prcFirebaseConfig));
-	loadScript('firebaseDb', firebase.database());
-	loadScript('firebaseAuth', firebase.auth());
+	if (isUsableFirebaseConfig(prcFirebaseConfig)) {
+		loadScript('firebase', firebase.initializeApp(prcFirebaseConfig));
+		loadScript('firebaseDb', firebase.database());
+		loadScript('firebaseAuth', firebase.auth());
+	}
+
+	if (isUsableFirebaseConfig(prcFirebaseInteractivesConfig)) {
+		const interactivesApp = firebase.initializeApp(
+			prcFirebaseInteractivesConfig,
+			'interactivesDb'
+		);
+		loadScript(
+			'interactivesDb',
+			rootInteractivesApp(interactivesApp, prcFirebaseInteractivesConfig)
+		);
+	}
+
+	window.interactivesDB = window.interactivesDb;
 }
-
-if (isUsableFirebaseConfig(prcFirebaseInteractivesConfig)) {
-	loadScript(
-		'interactivesDb',
-		firebase.initializeApp(prcFirebaseInteractivesConfig, 'interactivesDb')
-	);
-}
-
-window.interactivesDB = window.interactivesDb;
 
 /**
  * Verify messaging availability
@@ -48,8 +137,8 @@ async function verifyMessagingAvailability(userId) {
 		throw new Error('User data unavailable.');
 	}
 	if (
-		'' === (prcFirebaseConfig.messagingSwUrl ?? '') ||
-		'' === (prcFirebaseConfig.vapidKey ?? '')
+		'' === (window.prcFirebaseConfig?.messagingSwUrl ?? '') ||
+		'' === (window.prcFirebaseConfig?.vapidKey ?? '')
 	) {
 		throw new Error('Firebase messaging config missing.');
 	}
@@ -166,7 +255,7 @@ async function subscribeToBrowserNotifications(userId) {
 	}
 	// Register the Firebase Messaging Service Worker
 	const serviceWorkerRegistration = await navigator.serviceWorker.register(
-		prcFirebaseConfig.messagingSwUrl
+		window.prcFirebaseConfig?.messagingSwUrl
 	);
 	// Create the messaging function
 	const messaging = getMessaging(getApp());
@@ -215,7 +304,7 @@ async function subscribeToBrowserNotifications(userId) {
 		}
 	});
 
-	const vapidKey = prcFirebaseConfig.vapidKey;
+	const vapidKey = window.prcFirebaseConfig?.vapidKey;
 	// Add the public key generated from the Firebase console here.
 	const registered = await register(messaging, {
 		vapidKey,
@@ -287,7 +376,7 @@ async function getBrowserSubscription(asBoolean = true) {
 	) {
 		return false;
 	}
-	const sw = prcFirebaseConfig.messagingSwUrl ?? '';
+	const sw = window.prcFirebaseConfig?.messagingSwUrl ?? '';
 	if (!('serviceWorker' in navigator) || '' === sw) {
 		const errMsg =
 			'' === sw
@@ -390,13 +479,15 @@ async function validateInstallation(asBoolean = true) {
 	return false;
 }
 
-window.fcm =
-	'undefined' === typeof window.fcm
-		? {
-				restfullySendMessageToUsers,
-				subscribeToBrowserNotifications,
-				getBrowserSubscription,
-				validateInstallation,
-				unsubscribeDevices,
-			}
-		: window.fcm;
+if (typeof window !== 'undefined') {
+	window.fcm =
+		'undefined' === typeof window.fcm
+			? {
+					restfullySendMessageToUsers,
+					subscribeToBrowserNotifications,
+					getBrowserSubscription,
+					validateInstallation,
+					unsubscribeDevices,
+				}
+			: window.fcm;
+}

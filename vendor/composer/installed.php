@@ -3,7 +3,7 @@
         'name' => 'prc/firebase',
         'pretty_version' => 'dev-trunk',
         'version' => 'dev-trunk',
-        'reference' => '649ca51edfb07a64f6db869cbec6677f4e2fce96',
+        'reference' => '0b2cb99f44db4768b0187cbca61b01d9f0f30c03',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -238,7 +238,7 @@
         'prc/firebase' => array(
             'pretty_version' => 'dev-trunk',
             'version' => 'dev-trunk',
-            'reference' => '649ca51edfb07a64f6db869cbec6677f4e2fce96',
+            'reference' => '0b2cb99f44db4768b0187cbca61b01d9f0f30c03',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

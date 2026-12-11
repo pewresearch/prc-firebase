@@ -3,6 +3,7 @@
 import { initializeApp } from 'firebase/app';
 import {
 	getAuth,
+	connectAuthEmulator,
 	signInWithEmailAndPassword,
 	onAuthStateChanged,
 	signOut,
@@ -21,6 +22,7 @@ import {
 } from 'firebase/auth';
 import {
 	getDatabase,
+	connectDatabaseEmulator,
 	ref,
 	push,
 	set,
@@ -88,9 +90,103 @@ const firebaseConfig = loadFirebaseConfig();
 let _app = null;
 let _auth = null;
 
+// Set by PHP only on a local environment that opts in (`Emulator::filter_client_config()`).
+const { emulator } = firebaseConfig;
+
 if (isUsableFirebaseConfig(firebaseConfig)) {
 	_app = initializeApp(firebaseConfig);
 	_auth = getAuth(_app);
+	if (emulator) {
+		connectAuthEmulator(
+			_auth,
+			`http://${emulator.host}:${emulator.authPort}`
+		);
+	}
+}
+
+const emulatedDatabases = new WeakSet();
+
+/**
+ * Route a Database instance to the emulator before its first use.
+ * The SDK throws when an instance that already started is connected again.
+ *
+ * @param {import('firebase/database').Database} db Realtime Database.
+ * @return {import('firebase/database').Database} The same instance.
+ */
+function withEmulator(db) {
+	if (!emulatedDatabases.has(db)) {
+		connectDatabaseEmulator(db, emulator.host, emulator.databasePort);
+		emulatedDatabases.add(db);
+	}
+	return db;
+}
+
+/**
+ * Logical Realtime Database names. Keep in sync with the PHP
+ * `PRC\Platform\Firebase\Database_Registry` constants.
+ */
+const _DATABASES = Object.freeze({
+	INTERACTIVE_FEATURES: 'interactive-features',
+	QUIZ_BUILDER: 'quiz-builder',
+	DATASETS: 'datasets',
+	USER_ACCOUNTS: 'user-accounts',
+	USER_SURVEYS: 'user-surveys',
+	DATA_TABLE_BUILDER: 'data-table-builder',
+	EMAIL_BUILDER: 'email-builder',
+});
+
+const KNOWN_DATABASE_NAMES = new Set(Object.values(_DATABASES));
+
+/**
+ * @typedef {Object} DatabaseTarget
+ * @property {import('firebase/database').Database} db     Realtime Database.
+ * @property {string}                               prefix Path prefix: `{blogId}/` or `''`.
+ * @property {(relative: string) => string}         path   Prefixes a path relative to the name's data root.
+ */
+
+/**
+ * Return the Realtime Database and path prefix for a logical name.
+ *
+ * Targets come from the `databaseTargets` map in the script-module data,
+ * which lists only names whose URL is set. A name without an entry gets the
+ * app's default database (the `databaseURL` config value) and prefix `''`,
+ * so callers keep the old database and paths until the cutover.
+ *
+ * @param {string} name One of the `DATABASES` values.
+ * @return {DatabaseTarget|null} Target, or null when the app did not initialize.
+ * @throws {Error} When `name` is not a `DATABASES` value.
+ */
+function _getDatabaseTarget(name) {
+	if (!KNOWN_DATABASE_NAMES.has(name)) {
+		throw new Error(`Unknown Firebase database name: ${name}`);
+	}
+	if (!_app) {
+		return null;
+	}
+	const target = firebaseConfig.databaseTargets?.[name];
+	const isConfigured =
+		typeof target?.url === 'string' && target.url.length > 0;
+	const db = isConfigured ? getDatabase(_app, target.url) : getDatabase(_app);
+	if (emulator) {
+		withEmulator(db);
+	}
+	const prefix =
+		isConfigured && typeof target.prefix === 'string' ? target.prefix : '';
+	return Object.freeze({
+		db,
+		prefix,
+		path: (relative) => `${prefix}${relative}`,
+	});
+}
+
+/**
+ * Whether the cutover write freeze is on. Server routes that write Firebase
+ * return 503 while it is, so UI that writes can hide itself.
+ *
+ * @return {boolean} True while `wp prc firebase freeze` is on.
+ */
+function _isWritesFrozen() {
+	return firebaseConfig.writesFrozen === true;
 }
 
 const _signInWithEmailAndPassword = signInWithEmailAndPassword;
@@ -108,7 +204,9 @@ const _GoogleAuthProvider = GoogleAuthProvider;
 const _OAuthProvider = OAuthProvider;
 const _GithubAuthProvider = GithubAuthProvider;
 const _fetchSignInMethodsForEmail = fetchSignInMethodsForEmail;
-const _db = getDatabase;
+const _db = emulator
+	? (...args) => withEmulator(getDatabase(...args))
+	: getDatabase;
 const _ref = ref;
 const _push = push;
 const _set = set;
@@ -161,6 +259,9 @@ export {
 	_GithubAuthProvider as GithubAuthProvider,
 	_fetchSignInMethodsForEmail as fetchSignInMethodsForEmail,
 	_db as getDatabase,
+	_DATABASES as DATABASES,
+	_getDatabaseTarget as getDatabaseTarget,
+	_isWritesFrozen as isWritesFrozen,
 	_ref as ref,
 	_push as push,
 	_set as set,

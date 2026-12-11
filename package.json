@@ -12,7 +12,8 @@
 		"build": "npm run build:module && npm run build:compat",
 		"build:module": "wp-scripts build --config webpack.config.js",
 		"build:compat": "wp-scripts build --config webpack.compat.config.js",
-		"start": "wp-scripts start --config webpack.config.js"
+		"start": "wp-scripts start --config webpack.config.js",
+		"test": "wp-scripts test-unit-js --config jest.config.js"
 	},
 	"devDependencies": {
 		"@wordpress/dependency-extraction-webpack-plugin": "^6.3.0",

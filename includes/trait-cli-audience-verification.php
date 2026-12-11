@@ -53,7 +53,7 @@ trait CLI_Audience_Verification {
 	/**
 	 * Parenthetical suffix for default audience labels.
 	 *
-	 * @param string $verification verified|unverified|all
+	 * @param string $verification One of verified, unverified, or all.
 	 * @return string
 	 */
 	protected static function verification_label_suffix( string $verification ): string {
@@ -67,7 +67,7 @@ trait CLI_Audience_Verification {
 	/**
 	 * Fragment for draft newsletter titles/subjects.
 	 *
-	 * @param string $verification verified|unverified|all
+	 * @param string $verification One of verified, unverified, or all.
 	 * @return string
 	 */
 	protected static function verification_title_fragment( string $verification ): string {
@@ -97,7 +97,7 @@ trait CLI_Audience_Verification {
 	 * guard below then aborts if the function did not honor the request.
 	 *
 	 * @param array  $base         Mode-specific fields (e.g. dataset_id / quiz_id).
-	 * @param string $verification verified|unverified|all
+	 * @param string $verification One of verified, unverified, or all.
 	 * @return array
 	 */
 	protected static function build_audience_request_body( array $base, string $verification ): array {
@@ -117,7 +117,7 @@ trait CLI_Audience_Verification {
 	 * or ignore `verification` must not persist a mislabeled cohort.
 	 *
 	 * @param mixed  $body      Decoded JSON response body.
-	 * @param string $requested verified|unverified|all
+	 * @param string $requested One of verified, unverified, or all.
 	 * @return string|\WP_Error Confirmed mode, or WP_Error on mismatch.
 	 */
 	protected static function check_response_verification( $body, string $requested ) {
@@ -149,7 +149,7 @@ trait CLI_Audience_Verification {
 	 * was requested.
 	 *
 	 * @param mixed  $body      Decoded JSON response body.
-	 * @param string $requested verified|unverified|all
+	 * @param string $requested One of verified, unverified, or all.
 	 * @return string The server-confirmed verification mode (equal to $requested).
 	 */
 	protected static function assert_response_verification( $body, string $requested ): string {

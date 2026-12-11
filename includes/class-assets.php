@@ -214,6 +214,9 @@ class Assets {
 	 *
 	 * Read by `loadFirebaseConfig()` in `src/index.js` from the
 	 * `wp-script-module-data-@prc/firebase` inline JSON element.
+	 * `databaseTargets` maps each {@see Database_Registry} name whose URL is
+	 * set to its `url` and path `prefix`, for `getDatabaseTarget()`.
+	 * `writesFrozen` is {@see Write_Freeze::is_on()}, for `isWritesFrozen()`.
 	 *
 	 * @since 1.0.0
 	 * @param array $data The data to localize.
@@ -222,20 +225,32 @@ class Assets {
 	public function filter_script_module_data( $data ) {
 		$environment = wp_get_environment_type();
 		$keys        = $this->get_keys( $environment );
-		if ( ! $keys ) { 
+		if ( ! $keys ) {
 			return $data;
 		}
+
+		$registry = Database_Registry::from_wordpress();
+		$targets  = array();
+		foreach ( $registry->get_urls() as $name => $url ) {
+			$targets[ $name ] = array(
+				'url'    => $url,
+				'prefix' => $registry->get_path_prefix( $name ),
+			);
+		}
+
 		$data['apiKey']                     = $keys['apiKey'];
 		$data['authDomain']                 = $keys['authDomain'];
 		$data['databaseURL']                = $keys['databaseURL'];
 		$data['projectId']                  = $keys['projectId'];
 		$data['storageBucket']              = $keys['storageBucket'];
 		$data['messagingSenderId']          = $keys['messagingSenderId'];
-		$data['appId']                      = $keys['appId']; 
-		$data['swConfig']['vapidKey']       = $keys['vapidKey']; 
+		$data['appId']                      = $keys['appId'];
+		$data['swConfig']['vapidKey']       = $keys['vapidKey'];
 		$data['swConfig']['messagingSwUrl'] = $keys['messagingSwUrl'];
+		$data['databaseTargets']            = (object) $targets;
+		$data['writesFrozen']               = Write_Freeze::is_on();
 
-		return $data;
+		return Emulator::filter_client_config( $data );
 	}
 
 	/**
@@ -243,8 +258,11 @@ class Assets {
 	 *
 	 * Provides:
 	 *   - `prcFirebaseConfig`             — main app credentials
-	 *   - `prcFirebaseInteractivesConfig` — credentials for the legacy
-	 *     interactives database (read by `src/compat/index.js`).
+	 *   - `prcFirebaseInteractivesConfig` — interactives database, read by
+	 *     `src/compat/index.js`. Once the interactive-features URL is set,
+	 *     `databaseURL` is that URL and `pathPrefix` is `{blogId}/`. While
+	 *     it is unset, `databaseURL` is the legacy interactives URL and
+	 *     `pathPrefix` is omitted.
 	 *
 	 * Moved verbatim from
 	 * `prc-shared/includes/scripts/class-scripts.php::localize_firebase()`.
@@ -255,9 +273,10 @@ class Assets {
 	public function localize_firebase( string $script_slug ): void {
 		$environment = wp_get_environment_type();
 		$keys        = $this->get_keys( $environment );
-		if ( ! $keys ) { 
+		if ( ! $keys ) {
 			return;
 		}
+
 		wp_localize_script(
 			$script_slug,
 			'prcFirebaseConfig',
@@ -266,11 +285,38 @@ class Assets {
 		wp_localize_script(
 			$script_slug,
 			'prcFirebaseInteractivesConfig',
-			array(
-				'apiKey'      => $keys['apiKey'],
-				'databaseURL' => $keys['interactivesDb'],
-				'projectId'   => $keys['projectId'],
-			)
+			$this->interactives_client_config( $keys['apiKey'], $keys['projectId'] )
+		);
+	}
+
+	/**
+	 * Config for `window.interactivesDb`.
+	 *
+	 * `pathPrefix` is present only after the interactive-features URL is set,
+	 * so an unset constant localizes the same object as before.
+	 *
+	 * @param string $api_key    Web API key for this environment.
+	 * @param string $project_id Firebase project id for this environment.
+	 * @return array<string, string>
+	 */
+	private function interactives_client_config( string $api_key, string $project_id ): array {
+		$registry = Database_Registry::from_wordpress();
+		$name     = Database_Registry::INTERACTIVE_FEATURES;
+		$primary  = $registry->get_url( $name );
+		if ( is_wp_error( $primary ) ) {
+			$environment = wp_get_environment_type();
+			return array(
+				'apiKey'      => $api_key,
+				'databaseURL' => 'production' === $environment ? \PRC_PLATFORM_FIREBASE_INTERACTIVES_DB : \PRC_PLATFORM_FIREBASE_INTERACTIVES_DB__DEV,
+				'projectId'   => $project_id,
+			);
+		}
+
+		return array(
+			'apiKey'      => $api_key,
+			'databaseURL' => $primary,
+			'projectId'   => $project_id,
+			'pathPrefix'  => $registry->get_path_prefix( $name ),
 		);
 	}
 }
