@@ -3,9 +3,8 @@
  * Named Realtime Database registry for PRC Firebase.
  *
  * One table describes each logical database (quiz-builder, user-accounts, …):
- * its URL constant, whether its data sits under a `{blogId}/` prefix, and the
- * legacy source callers use until that constant is set. Prod vs `__DEV`
- * resolution stays at this boundary.
+ * its URL constant and whether its data sits under a `{blogId}/` prefix. Prod
+ * vs `__DEV` resolution stays at this boundary.
  *
  * @package PRC\Platform\Firebase
  */
@@ -39,55 +38,39 @@ final class Database_Registry {
 	);
 
 	/**
-	 * `legacy` value for names whose old data is in the service account
-	 * project's default database (`$firebase->db`).
-	 */
-	private const DEFAULT_DATABASE = 'default';
-
-	/**
-	 * Logical name => primary constant, site scoping, and legacy source.
+	 * Logical name => URL constant and site scoping.
 	 *
 	 * `constant` is the production constant name; `__DEV` is appended outside
-	 * production. `legacy` applies only while `constant` is unset: a constant
-	 * name, {@see DEFAULT_DATABASE}, or null when the name has no legacy
-	 * source. The PRC-138 cutover sets every primary URL; then the `legacy`
-	 * column is deleted.
+	 * production.
 	 */
 	private const DATABASES = array(
 		self::INTERACTIVE_FEATURES => array(
 			'constant'    => 'PRC_PLATFORM_FIREBASE_INTERACTIVE_FEATURES_DB',
 			'site_scoped' => true,
-			'legacy'      => 'PRC_PLATFORM_FIREBASE_INTERACTIVES_DB',
 		),
 		self::QUIZ_BUILDER         => array(
 			'constant'    => 'PRC_PLATFORM_FIREBASE_QUIZ_BUILDER_DB',
 			'site_scoped' => true,
-			'legacy'      => self::DEFAULT_DATABASE,
 		),
 		self::USER_SURVEYS         => array(
 			'constant'    => 'PRC_PLATFORM_FIREBASE_USER_SURVEYS_DB',
 			'site_scoped' => true,
-			'legacy'      => self::DEFAULT_DATABASE,
 		),
 		self::USER_ACCOUNTS        => array(
 			'constant'    => 'PRC_PLATFORM_FIREBASE_USER_ACCOUNTS_DB',
 			'site_scoped' => false,
-			'legacy'      => self::DEFAULT_DATABASE,
 		),
 		self::EMAIL_BUILDER        => array(
 			'constant'    => 'PRC_PLATFORM_FIREBASE_EMAIL_BUILDER_DB',
 			'site_scoped' => false,
-			'legacy'      => self::DEFAULT_DATABASE,
 		),
 		self::DATA_TABLE_BUILDER   => array(
 			'constant'    => 'PRC_PLATFORM_FIREBASE_DATA_TABLE_BUILDER_DB',
 			'site_scoped' => false,
-			'legacy'      => null,
 		),
 		self::DATASETS             => array(
 			'constant'    => 'PRC_PLATFORM_FIREBASE_DATASETS_DB',
 			'site_scoped' => false,
-			'legacy'      => null,
 		),
 	);
 
@@ -199,34 +182,6 @@ final class Database_Registry {
 			return '';
 		}
 		return get_current_blog_id() . '/';
-	}
-
-	/**
-	 * Resolve the legacy source a name uses while its primary URL is unset.
-	 *
-	 * @param string $name Logical database name.
-	 * @return string|WP_Error|null Legacy URL, null for the default database,
-	 *                              or WP_Error when unknown or without a legacy source.
-	 */
-	public function get_legacy_url( string $name ) {
-		if ( ! isset( self::DATABASES[ $name ] ) ) {
-			return self::unknown_database( $name );
-		}
-
-		$legacy = self::DATABASES[ $name ]['legacy'];
-		if ( self::DEFAULT_DATABASE === $legacy ) {
-			return null;
-		}
-
-		$url = null === $legacy ? null : $this->resolve_constant( $legacy );
-		if ( null === $url ) {
-			return new WP_Error(
-				'firebase_database_unconfigured',
-				sprintf( 'Firebase database "%s" has no configured URL or legacy source.', $name )
-			);
-		}
-
-		return $url;
 	}
 
 	/**

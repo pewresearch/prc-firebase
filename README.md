@@ -42,7 +42,6 @@ PHP (server-side)                   JS (client-side)
 | `PRC_PLATFORM_FIREBASE_KEY` / `...__DEV`                   | API key                                                                   |
 | `PRC_PLATFORM_FIREBASE_AUTH_DOMAIN` / `...__DEV`           | Auth domain                                                               |
 | `PRC_PLATFORM_FIREBASE_AUTH_DB` / `...__DEV`               | Auth database URL                                                         |
-| `PRC_PLATFORM_FIREBASE_INTERACTIVES_DB` / `...__DEV`       | Interactives database URL                                                 |
 | `PRC_PLATFORM_FIREBASE_DATA_TABLE_BUILDER_DB` / `...__DEV` | Data-table-builder database URL (server-side reads for data-table blocks) |
 | `PRC_PLATFORM_FIREBASE_PROJECT_ID` / `...__DEV`            | Project ID                                                                |
 | `WPCOM_VIP_PRIVATE_DIR`                                    | Path to VIP private directory                                             |
@@ -51,13 +50,12 @@ These are defined in `vip-config/` and managed as VIP environment variables.
 
 ### Data-table-builder RTDB
 
-Data-table blocks (`prc-block-tables`) read Firebase only on the server, through `$firebase->get_database( 'data-table-builder' )`, which resolves `PRC_PLATFORM_FIREBASE_DATA_TABLE_BUILDER_DB` / `__DEV`. They do not use the client `@prc/firebase` module or `INTERACTIVES_DB`.
+Data-table blocks (`prc-block-tables`) read Firebase only on the server, through `$firebase->get_database( 'data-table-builder' )`, which resolves `PRC_PLATFORM_FIREBASE_DATA_TABLE_BUILDER_DB` / `__DEV`. They do not use the client `@prc/firebase` module.
 
-| Environment                      | RTDB URL (Platform Secrets value)                                                                                                                      |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Production (temporary)           | `https://prc-app-prod-data-table-builder.firebaseio.com`                                                                                               |
-| Non-prod (preprod/staging/local) | `https://prc-platform-staging-data-table-builder.firebaseio.com`                                                                                       |
-| Future production                | `https://prc-platform-prod-data-table-builder.firebaseio.com` (update the prod constant value when the project cutover happens; no block code changes) |
+| Environment                      | RTDB URL (Platform Secrets value)                                |
+| -------------------------------- | ---------------------------------------------------------------- |
+| Production                       | `https://prc-platform-prod-data-table-builder.firebaseio.com`    |
+| Non-prod (preprod/staging/local) | `https://prc-platform-staging-data-table-builder.firebaseio.com` |
 
 Table datasets live under paths relative to the RTDB root (e.g. `migrations`).
 
@@ -69,7 +67,7 @@ Before preprod or production data-table Firebase reads work, complete these ops 
 2. Sync to VIP: `bin/setup/sync-vip-env-vars.sh production` and `bin/setup/sync-vip-env-vars.sh preprod` (plus test1 and test2 if used).
 3. Regenerate local vars: `npm run gen:vip-env-vars`.
 4. Confirm service account read access on the new RTDBs:
-    - Production SA (`prc-app-prod`) → `prc-app-prod-data-table-builder`
+    - Production SA (`prc-platform-prod`) → `prc-platform-prod-data-table-builder`
     - Staging SA (`prc-platform-staging`) → `prc-platform-staging-data-table-builder`
 
 ## Service account file (VIP private dir)
@@ -88,7 +86,7 @@ Do not commit this file. See `docs/dependency-auth.md`.
 | `includes/class-bootstrap.php`         | Loads dependencies, instantiates SDK + Assets.                               |
 | `includes/class-loader.php`            | Hook collector.                                                              |
 | `includes/class-firebase.php`          | The `\PRC\Platform\Firebase` SDK class. Server-side only.                    |
-| `includes/class-database-registry.php` | Named database table: URL constant, site scoping, legacy source.             |
+| `includes/class-database-registry.php` | Named database table: URL constant and site scoping.                         |
 | `includes/class-database-target.php`   | Readonly database handle plus path prefix from `get_database_target()`.      |
 | `includes/class-assets.php`            | Registers script module + legacy script and their localization.              |
 | `src/index.js`                         | Source for the `@prc/firebase` script module.                                |

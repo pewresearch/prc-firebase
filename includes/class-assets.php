@@ -182,7 +182,6 @@ class Assets {
 			( ! defined( 'PRC_PLATFORM_FIREBASE_KEY' ) && ! defined( 'PRC_PLATFORM_FIREBASE_KEY__DEV' ) ) || 
 			( ! defined( 'PRC_PLATFORM_FIREBASE_AUTH_DOMAIN' ) && ! defined( 'PRC_PLATFORM_FIREBASE_AUTH_DOMAIN__DEV' ) ) ||
 			( ! defined( 'PRC_PLATFORM_FIREBASE_AUTH_DB' ) && ! defined( 'PRC_PLATFORM_FIREBASE_AUTH_DB__DEV' ) ) ||
-			( ! defined( 'PRC_PLATFORM_FIREBASE_INTERACTIVES_DB' ) && ! defined( 'PRC_PLATFORM_FIREBASE_INTERACTIVES_DB__DEV' ) ) ||
 			( ! defined( 'PRC_PLATFORM_FIREBASE_PROJECT_ID' ) && ! defined( 'PRC_PLATFORM_FIREBASE_PROJECT_ID__DEV' ) ) ||
 			( ! defined( 'PRC_PLATFORM_FIREBASE_STORAGE_BUCKET' ) && ! defined( 'PRC_PLATFORM_FIREBASE_STORAGE_BUCKET__DEV' ) ) ||
 			( ! defined( 'PRC_PLATFORM_FIREBASE_MESSAGING_SENDER_ID' ) && ! defined( 'PRC_PLATFORM_FIREBASE_MESSAGING_SENDER_ID__DEV' ) ) ||
@@ -201,7 +200,6 @@ class Assets {
 			'storageBucket'     => 'production' === $environment ? \PRC_PLATFORM_FIREBASE_STORAGE_BUCKET : \PRC_PLATFORM_FIREBASE_STORAGE_BUCKET__DEV,
 			'messagingSenderId' => 'production' === $environment ? \PRC_PLATFORM_FIREBASE_MESSAGING_SENDER_ID : \PRC_PLATFORM_FIREBASE_MESSAGING_SENDER_ID__DEV,
 			'appId'             => 'production' === $environment ? \PRC_PLATFORM_FIREBASE_APP_ID : \PRC_PLATFORM_FIREBASE_APP_ID__DEV,
-			'interactivesDb'    => 'production' === $environment ? \PRC_PLATFORM_FIREBASE_INTERACTIVES_DB : \PRC_PLATFORM_FIREBASE_INTERACTIVES_DB__DEV,
 			'vapidKey'          => 'production' === $environment ? \PRC_PLATFORM_FIREBASE_VAPID_KEY : \PRC_PLATFORM_FIREBASE_VAPID_KEY__DEV,
 			'messagingSwUrl'    => plugin_dir_url( __DIR__ ) . 'build/firebase-messaging-sw.js',
 		);
@@ -259,10 +257,9 @@ class Assets {
 	 * Provides:
 	 *   - `prcFirebaseConfig`             — main app credentials
 	 *   - `prcFirebaseInteractivesConfig` — interactives database, read by
-	 *     `src/compat/index.js`. Once the interactive-features URL is set,
-	 *     `databaseURL` is that URL and `pathPrefix` is `{blogId}/`. While
-	 *     it is unset, `databaseURL` is the legacy interactives URL and
-	 *     `pathPrefix` is omitted.
+	 *     `src/compat/index.js`. `databaseURL` is the interactive-features
+	 *     URL and `pathPrefix` is `{blogId}/`. While that URL is unset, the
+	 *     config is empty and `window.interactivesDb` is not created.
 	 *
 	 * Moved verbatim from
 	 * `prc-shared/includes/scripts/class-scripts.php::localize_firebase()`.
@@ -292,24 +289,16 @@ class Assets {
 	/**
 	 * Config for `window.interactivesDb`.
 	 *
-	 * `pathPrefix` is present only after the interactive-features URL is set,
-	 * so an unset constant localizes the same object as before.
-	 *
 	 * @param string $api_key    Web API key for this environment.
 	 * @param string $project_id Firebase project id for this environment.
-	 * @return array<string, string>
+	 * @return array<string, string> Empty while the interactive-features URL is unset.
 	 */
 	private function interactives_client_config( string $api_key, string $project_id ): array {
 		$registry = Database_Registry::from_wordpress();
 		$name     = Database_Registry::INTERACTIVE_FEATURES;
 		$primary  = $registry->get_url( $name );
 		if ( is_wp_error( $primary ) ) {
-			$environment = wp_get_environment_type();
-			return array(
-				'apiKey'      => $api_key,
-				'databaseURL' => 'production' === $environment ? \PRC_PLATFORM_FIREBASE_INTERACTIVES_DB : \PRC_PLATFORM_FIREBASE_INTERACTIVES_DB__DEV,
-				'projectId'   => $project_id,
-			);
+			return array();
 		}
 
 		return array(

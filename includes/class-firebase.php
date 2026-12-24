@@ -188,12 +188,9 @@ class Firebase {
 	/**
 	 * Return the database and path prefix for a logical name.
 	 *
-	 * With the name's URL constant set, the target is that database (with the
-	 * {@see get_database()} default timeouts) and site-scoped names get a
-	 * `{blogId}/` prefix. While the constant is unset, the target is the
-	 * name's legacy source from {@see Database_Registry} with no prefix, so
-	 * callers keep the old database and paths until the cutover. The scope
-	 * differs between the two, so cached values do not survive the switch.
+	 * The target is the name's database (with the {@see get_database()}
+	 * default timeouts). Site-scoped names get a `{blogId}/` prefix. A name
+	 * whose URL constant is unset returns a WP_Error.
 	 *
 	 * @since 1.4.0
 	 * @param string $name    Logical name (`quiz-builder`, `user-accounts`, …).
@@ -207,30 +204,16 @@ class Firebase {
 
 		$registry = Database_Registry::from_wordpress();
 		$url      = $registry->get_url( $name );
-
-		if ( ! is_wp_error( $url ) ) {
-			$db     = $this->get_database( $name, $options );
-			$prefix = $registry->get_path_prefix( $name );
-			$scope  = $this->get_database_scope( $name );
-		} elseif ( 'firebase_database_unconfigured' === $url->get_error_code() ) {
-			$legacy_url = $registry->get_legacy_url( $name );
-			if ( is_wp_error( $legacy_url ) ) {
-				return $legacy_url;
-			}
-			$db     = null === $legacy_url
-				? $this->get_database( null, $options )
-				: $this->get_database_for_uri( $legacy_url, $options );
-			$prefix = '';
-			$scope  = $this->get_database_scope( $name ) . ':legacy:' . ( null === $legacy_url ? '' : (string) wp_parse_url( $legacy_url, PHP_URL_HOST ) );
-		} else {
+		if ( is_wp_error( $url ) ) {
 			return $url;
 		}
 
+		$db = $this->get_database( $name, $options );
 		if ( null === $db || is_wp_error( $db ) ) {
 			return $db;
 		}
 
-		return new Database_Target( $db, $prefix, $scope, is_wp_error( $url ) );
+		return new Database_Target( $db, $registry->get_path_prefix( $name ), $this->get_database_scope( $name ) );
 	}
 
 	/**

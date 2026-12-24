@@ -19,13 +19,11 @@ final readonly class Database_Target {
 	 * @param Database $db        Realtime Database handle.
 	 * @param string   $prefix    Path prefix: `{blogId}/` or `''`.
 	 * @param string   $scope     Object-cache namespace for this database and prefix.
-	 * @param bool     $is_legacy Whether this is the legacy source used before the name's URL is set.
 	 */
 	public function __construct(
 		public Database $db,
 		public string $prefix,
-		public string $scope,
-		public bool $is_legacy
+		public string $scope
 	) {}
 
 	/**
